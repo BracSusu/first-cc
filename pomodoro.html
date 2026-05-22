@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  /* ── 配色来自参考图 ── */
+  :root {
+    --bg:            #F2F7F9;
+    --surface:       #FFFFFF;
+    --cyan-light:    #CBE7EE;
+    --cyan:          #7ECBD6;
+    --cyan-deep:     #3A8899;
+    --gold-light:    #FEE9A0;
+    --gold:          #FEDB7E;
+    --gold-deep:     #E8B800;
+    --text:          #1D3540;
+    --text-secondary:#5A8896;
+    --text-on-gold:  #4A3500;
+    --text-on-cyan:  #1A3D44;
+    --border:        #DCEAED;
+    --ring-track:    #E4F0F3;
+    --shadow:        0 4px 24px rgba(60, 120, 140, 0.10);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── 主卡片 ── */
+  .card {
+    background: var(--surface);
+    border-radius: 28px;
+    padding: 48px 44px 40px;
+    box-shadow: var(--shadow);
+    text-align: center;
+    width: 388px;
+  }
+
+  /* ── 状态文字 ── */
+  .status {
+    font-size: 16px;
+    color: var(--text-secondary);
+    margin-bottom: 28px;
+    min-height: 24px;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── 环形进度条 ── */
+  .ring-wrap {
+    position: relative;
+    width: 248px;
+    height: 248px;
+    margin: 0 auto 28px;
+  }
+
+  .ring-svg {
+    transform: rotate(-90deg);
+    width: 248px;
+    height: 248px;
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 10;
+  }
+
+  .ring-fill {
+    fill: none;
+    stroke: var(--gold-deep);
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.35s linear, stroke 0.4s;
+  }
+
+  .ring-fill.break { stroke: var(--cyan); }
+
+  .time {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: "SF Mono", "Cascadia Code", "Consolas", "Courier New", monospace;
+    font-size: 54px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: 3px;
+  }
+
+  /* ── 设置 ── */
+  .settings {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    margin-bottom: 10px;
+  }
+
+  .settings label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .settings input {
+    width: 50px;
+    padding: 6px 4px;
+    text-align: center;
+    font-size: 15px;
+    font-family: inherit;
+    font-weight: 600;
+    background: var(--bg);
+    color: var(--text);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .settings input:focus {
+    border-color: var(--gold-deep);
+    box-shadow: 0 0 0 3px rgba(232, 184, 0, 0.10);
+  }
+
+  .settings input:disabled { opacity: 0.35; }
+
+  /* ── 番茄计数 ── */
+  .counter {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 24px;
+  }
+
+  .counter span { color: var(--gold-deep); font-weight: 700; }
+
+  /* ── 按钮 ── */
+  .buttons {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+  }
+
+  .btn {
+    padding: 11px 26px;
+    font-size: 15px;
+    font-family: inherit;
+    font-weight: 700;
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+    letter-spacing: 0.8px;
+    transition: background 0.2s, transform 0.12s, opacity 0.2s, box-shadow 0.2s;
+  }
+
+  .btn:active:not(:disabled) { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.30; cursor: default; }
+
+  /* 开始按钮 - 金色 */
+  .btn-start {
+    background: var(--gold);
+    color: var(--text-on-gold);
+    min-width: 108px;
+    box-shadow: 0 2px 10px rgba(232, 184, 0, 0.20);
+  }
+
+  .btn-start:hover:not(:disabled) {
+    background: var(--gold-deep);
+    color: #FFF;
+  }
+
+  /* 暂停 / 重置 - 青色描边 */
+  .btn-ghost {
+    background: transparent;
+    color: var(--cyan-deep);
+    box-shadow: inset 0 0 0 2px var(--cyan-light);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--cyan-light);
+  }
+
+  /* ── 底部提示 ── */
+  .hint {
+    margin-top: 26px;
+    font-size: 12px;
+    color: #A0BCC4;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="status" id="status">🍅 准备好开始专注了吗？</div>
+
+  <div class="ring-wrap">
+    <svg class="ring-svg" viewBox="0 0 248 248">
+      <circle class="ring-track" cx="124" cy="124" r="114"/>
+      <circle class="ring-fill" id="ring" cx="124" cy="124" r="114"
+              stroke-dasharray="716.28" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time" id="time">25:00</div>
+  </div>
+
+  <div class="settings">
+    <label>工作时长
+      <input type="number" id="workMin" value="25" min="1" max="99">
+    </label>
+    <label>休息时长
+      <input type="number" id="breakMin" value="5" min="1" max="99">
+    </label>
+  </div>
+
+  <div class="counter">已完成 <span id="count">0</span> 个番茄</div>
+
+  <div class="buttons">
+    <button class="btn btn-start" id="startBtn" onclick="onStart()">▶  开始</button>
+    <button class="btn btn-ghost" id="pauseBtn" onclick="onPause()" disabled>⏸  暂停</button>
+    <button class="btn btn-ghost" id="resetBtn" onclick="onReset()">↺  重置</button>
+  </div>
+
+  <div class="hint">每 4 个番茄后自动进入 15 分钟长休息</div>
+</div>
+
+<script>
+  const LONG_BREAK_MIN = 15;
+  const SESSIONS_BEFORE_LONG = 4;
+  const CIRCUMFERENCE = 2 * Math.PI * 114; // ≈ 716.28
+
+  let totalSeconds = 25 * 60;
+  let remaining = totalSeconds;
+  let isWork = true;
+  let running = false;
+  let completed = 0;
+  let timerId = null;
+  let audioCtx = null;
+
+  const $status  = document.getElementById("status");
+  const $time    = document.getElementById("time");
+  const $ring    = document.getElementById("ring");
+  const $countEl = document.getElementById("count");
+  const $start   = document.getElementById("startBtn");
+  const $pause   = document.getElementById("pauseBtn");
+  const $reset   = document.getElementById("resetBtn");
+  const $workIn  = document.getElementById("workMin");
+  const $breakIn = document.getElementById("breakMin");
+
+  // ── 辅助 ────────────────────────────────────
+
+  const fmt = (m, s) => `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+
+  function getWorkSec() {
+    const v = parseInt($workIn.value);
+    return (isNaN(v) || v < 1) ? 25 * 60 : v * 60;
+  }
+
+  function getBreakSec() {
+    const v = parseInt($breakIn.value);
+    return (isNaN(v) || v < 1)
+      ? (completed > 0 && completed % SESSIONS_BEFORE_LONG === 0 ? LONG_BREAK_MIN * 60 : 5 * 60)
+      : v * 60;
+  }
+
+  // ── 显示更新 ────────────────────────────────
+
+  function updateDisplay() {
+    const ratio = totalSeconds > 0 ? remaining / totalSeconds : 1;
+    $ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+    $ring.classList.toggle("break", !isWork);
+
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    $time.textContent = fmt(m, s);
+    document.title = `${isWork ? "🍅" : "☕"} ${fmt(m, s)} — 番茄钟`;
+  }
+
+  // ── 按钮状态 ────────────────────────────────
+
+  function setBtnState(state) {
+    if (state === "running") {
+      $start.disabled = true;
+      $pause.disabled = false;
+      $reset.disabled = false;
+      $workIn.disabled = true;
+      $breakIn.disabled = true;
+    } else if (state === "paused") {
+      $start.disabled = false;
+      $start.textContent = "▶  继续";
+      $pause.disabled = true;
+      $reset.disabled = false;
+    } else {
+      $start.disabled = false;
+      $start.textContent = "▶  开始";
+      $pause.disabled = true;
+      $reset.disabled = false;
+      $workIn.disabled = false;
+      $breakIn.disabled = false;
+    }
+  }
+
+  // ── 声音 ────────────────────────────────────
+
+  function beep(freq, dur) {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function playNotification() {
+    [880, 660, 880, 1100].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 230));
+  }
+
+  // ── 桌面通知 ────────────────────────────────
+
+  function notify(title, body) {
+    if (Notification.permission === "granted") {
+      new Notification(title, { body });
+    }
+  }
+
+  function requestPermission() {
+    if (Notification.permission === "default") Notification.requestPermission();
+  }
+
+  // ── 时段结束 ────────────────────────────────
+
+  function sessionEnd() {
+    running = false;
+    playNotification();
+
+    if (isWork) {
+      completed++;
+      $countEl.textContent = completed;
+      isWork = false;
+
+      if (completed % SESSIONS_BEFORE_LONG === 0) {
+        totalSeconds = LONG_BREAK_MIN * 60;
+        $status.textContent = "☕ 太棒了！来段长休息吧~";
+        notify("番茄钟", "完成 4 个番茄！休息 15 分钟吧 🎉");
+      } else {
+        totalSeconds = getBreakSec();
+        $status.textContent = "☕ 休息一下，放松眼睛";
+        notify("番茄钟", "番茄完成！休息一下吧 ☕");
+      }
+    } else {
+      isWork = true;
+      totalSeconds = getWorkSec();
+      $status.textContent = "🍅 休息好了，继续加油！";
+      notify("番茄钟", "休息结束，开始新的番茄 🍅");
+    }
+
+    remaining = totalSeconds;
+    updateDisplay();
+    setBtnState("stopped");
+  }
+
+  // ── 计时循环 ────────────────────────────────
+
+  function tick() {
+    if (!running) return;
+
+    if (remaining <= 0) {
+      sessionEnd();
+      return;
+    }
+
+    remaining--;
+    updateDisplay();
+    timerId = setTimeout(tick, 1000);
+  }
+
+  // ── 按钮逻辑 ────────────────────────────────
+
+  function onStart() {
+    requestPermission();
+    if (!running) {
+      running = true;
+      if (remaining <= 0) {
+        totalSeconds = isWork ? getWorkSec() : getBreakSec();
+        remaining = totalSeconds;
+      }
+      $status.textContent = isWork ? "🍅 专注中…" : "☕ 休息中…";
+      setBtnState("running");
+      timerId = setTimeout(tick, 1000);
+    }
+  }
+
+  function onPause() {
+    running = false;
+    clearTimeout(timerId);
+    $status.textContent = "⏸ 已暂停";
+    setBtnState("paused");
+  }
+
+  function onReset() {
+    running = false;
+    clearTimeout(timerId);
+    isWork = true;
+    totalSeconds = getWorkSec();
+    remaining = totalSeconds;
+    $status.textContent = "🍅 准备好开始专注了吗？";
+    setBtnState("stopped");
+    updateDisplay();
+  }
+
+  // ── 设置变更 ────────────────────────────────
+
+  $workIn.addEventListener("change", () => {
+    if (!running) {
+      totalSeconds = getWorkSec();
+      remaining = totalSeconds;
+      updateDisplay();
+    }
+  });
+
+  $breakIn.addEventListener("change", () => {
+    if (!running && !isWork) {
+      totalSeconds = getBreakSec();
+      remaining = totalSeconds;
+      updateDisplay();
+    }
+  });
+
+  // ── 初始化 ──────────────────────────────────
+
+  totalSeconds = getWorkSec();
+  remaining = totalSeconds;
+  updateDisplay();
+</script>
+
+</body>
+</html>
